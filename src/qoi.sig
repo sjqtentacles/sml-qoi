@@ -29,16 +29,34 @@
 
    Everything is integer arithmetic over the Basis library: total, deterministic,
    and byte-identical across MLton and Poly/ML. Malformed input (bad magic, bad
-   header, truncated stream, dimension overflow) raises `Qoi`. *)
+   header, truncated stream, dimension overflow) raises `Qoi`; `decodeLenient`
+   tolerates some of it, as the reference decoder does. *)
 
 signature QOI =
 sig
   exception Qoi of string
 
-  (* Encode an RGBA8 image to a QOI byte stream (channels = 4, colorspace = 0). *)
+  (* Largest width * height accepted by `encode`, `decode` and `decodeLenient`:
+     400000000, the reference decoder's limit. *)
+  val maxPixels : int
+
+  (* Encode an RGBA8 image to a QOI byte stream (channels = 4, colorspace = 0).
+     Raises `Qoi` if a dimension is not positive (QOI has no empty images), if
+     width * height exceeds `maxPixels`, or if `data` has the wrong length. *)
   val encode : Image.image -> Word8Vector.vector
 
   (* Decode a QOI byte stream to an RGBA8 image. RGB (3-channel) input decodes
-     with alpha forced to 255. Raises `Qoi` on malformed input. *)
+     with alpha forced to 255. Raises `Qoi` on malformed input: a bad header, a
+     zero dimension, more than `maxPixels` pixels, a missing end marker, chunks
+     that run out before the last pixel, or chunks left over after it. *)
   val decode : Word8Vector.vector -> Image.image
+
+  (* `decode` with another pixel limit (at most 536870911 is honoured). *)
+  val decodeWith : { maxPixels : int } -> Word8Vector.vector -> Image.image
+
+  (* `decode` for damaged streams: ignores the colorspace byte, the contents of
+     the last 8 bytes and left-over chunks, accepts zero dimensions, and repeats
+     the last pixel when the chunks run out. The output is allocated from the
+     header alone, so a tiny stream can ask for up to 4 * `maxPixels` bytes. *)
+  val decodeLenient : Word8Vector.vector -> Image.image
 end
