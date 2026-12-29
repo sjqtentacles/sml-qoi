@@ -129,8 +129,10 @@ struct
 
   (* ---------------------------------------------------------------- decode -- *)
 
-  (* strict = false ignores the colorspace byte, the end marker and unread
-     chunks, and repeats the last pixel when the chunks run out. *)
+  (* strict = false is what the reference decoder does: it ignores the end
+     marker and unread chunks, and repeats the last pixel when the chunks run
+     out. A multi-byte chunk may then read into the 8 end-marker bytes, never
+     past them. *)
   fun decodeStream (strict, limit) (bytes : W8V.vector) : Image.image =
     let
       val n = W8V.length bytes
@@ -143,15 +145,15 @@ struct
         else at i * 16777216 + at (i + 1) * 65536 + at (i + 2) * 256 + at (i + 3)
       val w = rd32 4
       val h = rd32 8
+      val () = if w = 0 orelse h = 0 then raise Qoi "zero dimension" else ()
       val channels = at 12
       val () = if channels <> 3 andalso channels <> 4 then raise Qoi "bad channel count" else ()
+      val () = if at 13 > 1 then raise Qoi "bad colorspace" else ()
       val () = if tooMany (w, h, Int.min (limit, hardLimit))
                then raise Qoi "too many pixels" else ()
       val npx = w * h
       val chunksEnd = n - 8                  (* the 8-byte end marker is not data *)
       fun require (ok, msg) = if ok orelse not strict then () else raise Qoi msg
-      val () = require (at 13 <= 1, "bad colorspace")
-      val () = require (npx > 0, "zero dimension")
       fun zeros i = i >= n - 1 orelse (at i = 0 andalso zeros (i + 1))
       val () = require (zeros chunksEnd andalso at (n - 1) = 1, "missing end marker")
       (* a chunk byte yields at most 62 pixels, so a stream that cannot fill the
@@ -205,7 +207,7 @@ struct
           ( if !run > 0 then run := !run - 1
             else if !p < chunksEnd then
               (chunk (); require (!p <= chunksEnd, "truncated chunk"))
-            else require (false, "truncated stream")   (* lenient: carry last pixel *)
+            else require (false, "truncated stream")   (* else carry the last pixel *)
           ; emit i
           ; px (i + 1) )
       val () = px 0
@@ -215,7 +217,7 @@ struct
       { width = w, height = h, data = W8A.vector out }
     end
 
-  fun decodeWith { maxPixels = limit } = decodeStream (true, limit)
-  val decode = decodeStream (true, maxPixels)
-  val decodeLenient = decodeStream (false, maxPixels)
+  fun decodeWith { maxPixels = limit } = decodeStream (false, limit)
+  val decode = decodeStream (false, maxPixels)
+  val decodeStrict = decodeStream (true, maxPixels)
 end

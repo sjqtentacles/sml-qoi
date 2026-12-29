@@ -17,7 +17,7 @@ written out as the PNG above. The 256×256 image is **262,144** raw RGBA bytes a
 
 ## Status
 
-- **59 assertions, green on MLton and Poly/ML** (`N passed, 0 failed`, deterministic).
+- **67 assertions, green on MLton and Poly/ML** (`N passed, 0 failed`, deterministic).
 - The encoder is **byte-exact against the official `phoboslab/qoi` reference
   encoder**: the committed [`test/fixtures/reference.qoi`](test/fixtures/reference.qoi)
   is produced by the canonical `qoi_encode` (see [`tools/genqoi.c`](tools/genqoi.c)),
@@ -75,7 +75,7 @@ val encode : Image.image -> Word8Vector.vector
 val decode : Word8Vector.vector -> Image.image
 val maxPixels     : int   (* 400000000 *)
 val decodeWith    : { maxPixels : int } -> Word8Vector.vector -> Image.image
-val decodeLenient : Word8Vector.vector -> Image.image
+val decodeStrict  : Word8Vector.vector -> Image.image
 ```
 
 - `image = { width : int, height : int, data : Word8Vector.vector }` — RGBA8,
@@ -84,13 +84,14 @@ val decodeLenient : Word8Vector.vector -> Image.image
   that is the `sml-image` representation. It raises `Qoi` for a zero or negative
   dimension, more than `maxPixels` pixels, or `data` of the wrong length.
 - `decode` accepts both 3-channel (RGB, alpha forced to 255) and 4-channel
-  streams. Malformed input — bad magic, bad header, zero dimension, more than
-  `maxPixels` pixels, truncated stream, missing end marker, chunks left over
-  after the last pixel — raises `Qoi`.
-- `decodeWith` is `decode` with your own pixel limit, for untrusted input.
-- `decodeLenient` is for damaged files: like the reference decoder, it ignores
-  the end marker and left-over chunks and repeats the last pixel when the chunks
-  run out. It also ignores the colorspace byte and accepts zero dimensions.
+  streams. Bad magic, a bad or truncated header, a zero dimension or more than
+  `maxPixels` pixels raises `Qoi`. Like the reference decoder, it tolerates
+  damage after the header: it ignores the end marker and left-over chunks, and
+  repeats the last pixel when the chunks run out.
+- `decodeWith` is `decode` with your own pixel limit, for untrusted input: the
+  image is allocated from the header alone, however short the stream is.
+- `decodeStrict` also raises `Qoi` on a truncated stream, a missing end marker,
+  or data left over after the last pixel.
 
 ## The format
 

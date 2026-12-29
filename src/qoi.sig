@@ -29,14 +29,15 @@
 
    Everything is integer arithmetic over the Basis library: total, deterministic,
    and byte-identical across MLton and Poly/ML. Malformed input (bad magic, bad
-   header, truncated stream, dimension overflow) raises `Qoi`; `decodeLenient`
-   tolerates some of it, as the reference decoder does. *)
+   header, truncated header, dimension overflow) raises `Qoi`. Damage after the
+   header is tolerated by `decode`, as in the reference decoder, and raises
+   `Qoi` in `decodeStrict`. *)
 
 signature QOI =
 sig
   exception Qoi of string
 
-  (* Largest width * height accepted by `encode`, `decode` and `decodeLenient`:
+  (* Largest width * height accepted by `encode`, `decode` and `decodeStrict`:
      400000000, the reference decoder's limit. *)
   val maxPixels : int
 
@@ -46,17 +47,20 @@ sig
   val encode : Image.image -> Word8Vector.vector
 
   (* Decode a QOI byte stream to an RGBA8 image. RGB (3-channel) input decodes
-     with alpha forced to 255. Raises `Qoi` on malformed input: a bad header, a
-     zero dimension, more than `maxPixels` pixels, a missing end marker, chunks
-     that run out before the last pixel, or chunks left over after it. *)
+     with alpha forced to 255. Raises `Qoi` on fewer than 22 bytes, a bad
+     header, a zero dimension, or more than `maxPixels` pixels. Like the
+     reference decoder it accepts damage after the header: the contents of the
+     last 8 bytes and left-over chunks are ignored, and the last pixel is
+     repeated when the chunks run out. The output is allocated from the header
+     alone, so a tiny stream can ask for up to 4 * `maxPixels` bytes: use
+     `decodeWith` or `decodeStrict` for untrusted input. *)
   val decode : Word8Vector.vector -> Image.image
 
   (* `decode` with another pixel limit (at most 536870911 is honoured). *)
   val decodeWith : { maxPixels : int } -> Word8Vector.vector -> Image.image
 
-  (* `decode` for damaged streams: ignores the colorspace byte, the contents of
-     the last 8 bytes and left-over chunks, accepts zero dimensions, and repeats
-     the last pixel when the chunks run out. The output is allocated from the
-     header alone, so a tiny stream can ask for up to 4 * `maxPixels` bytes. *)
-  val decodeLenient : Word8Vector.vector -> Image.image
+  (* `decode`, but also raises `Qoi` on a missing end marker, chunks that run
+     out before the last pixel, and chunks or run length left over after it. A
+     stream too short to fill the image is rejected before allocating it. *)
+  val decodeStrict : Word8Vector.vector -> Image.image
 end
